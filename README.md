@@ -48,6 +48,11 @@ python experiments/analyze.py         # tables + figures into data/out/
 terraform destroy                      # stop all charges
 ```
 
+Pipeline credentials: create an IAM user with `infra/iam/thesis-pipeline-policy.json`
+(replace `ACCOUNT_ID`), store its keys as the `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY` repository secrets, set the `KB_BUCKET` repository variable to
+the `kb_bucket` Terraform output, and delete the user after the experiments.
+
 Cost safety: set AWS Budgets alarms at €20 and €40 before the first `apply`, and
 destroy the stack after each session. Prices in `experiments/pricing.json` are
 reference values and must be replaced with eu-north-1 list prices before analysis.

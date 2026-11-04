@@ -19,8 +19,10 @@ on:
         default: true
         type: boolean
 
+# AWS access uses a least-privilege IAM user (infra/iam/thesis-pipeline-policy.json) whose keys
+# are stored as GitHub Secrets: the organisation's SCP denies the IAM OIDC provider actions
+# that role federation would need. Delete the user when the experiments are finished.
 permissions:
-  id-token: write   # OIDC federation to AWS, no long-lived keys in the repo
   contents: read
 
 env:
@@ -64,7 +66,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
@@ -96,7 +99,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Deploy and register release with the controller
         env:
