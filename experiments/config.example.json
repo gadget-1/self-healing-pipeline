@@ -1,0 +1,25 @@
+{
+  "seed": 20261117,
+  "repetitions": 10,
+  "rate": 20,
+  "warmup_seconds": 60,
+  "observe_seconds": 360,
+  "run_seconds": 480,
+  "cooldown_seconds": 60,
+  "kb_bucket": "<terraform output kb_bucket>",
+  "images": {
+    "baseline":   "<acct>.dkr.ecr.eu-north-1.amazonaws.com/catalogue-service:<sha>-none",
+    "healthy_b":  "<acct>.dkr.ecr.eu-north-1.amazonaws.com/catalogue-service:<sha2>-none",
+    "crash":      "<acct>.dkr.ecr.eu-north-1.amazonaws.com/catalogue-service:<sha>-crash",
+    "slow":       "<acct>.dkr.ecr.eu-north-1.amazonaws.com/catalogue-service:<sha>-slow",
+    "dependency": "<acct>.dkr.ecr.eu-north-1.amazonaws.com/catalogue-service:<sha>-dependency"
+  },
+  "targets": {
+    "lambda": { "url": "<terraform output lambda_url>", "log_group": "/aws/lambda/catalogue-service" },
+    "ecs":    { "url": "<terraform output ecs_url>",    "log_group": "/ecs/catalogue-service" }
+  },
+  "env": {
+    "lambda": { "FUNCTION_NAME": "catalogue-service" },
+    "ecs":    { "ECS_CLUSTER": "thesis-cluster", "ECS_SERVICE": "catalogue-service" }
+  }
+}

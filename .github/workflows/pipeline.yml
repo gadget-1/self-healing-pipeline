@@ -1,0 +1,108 @@
+# DevSecOps pipeline: test -> SAST gate -> build -> image-scan gate -> push -> deploy (both targets)
+# -> hand over to the self-healing controller.
+# The two security gates can be switched off with the SECURITY_GATES input; this is
+# used only to measure their time overhead (thesis Section 5.4).
+name: devsecops-pipeline
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fault_mode:
+        description: "Fault to inject into this release (experiments only)"
+        default: "none"
+        type: choice
+        options: [none, crash, slow, dependency]
+      security_gates:
+        description: "Run SAST and image-scan gates"
+        default: true
+        type: boolean
+
+permissions:
+  id-token: write   # OIDC federation to AWS, no long-lived keys in the repo
+  contents: read
+
+env:
+  AWS_REGION: eu-north-1
+  ECR_REPO: catalogue-service
+  FAULT_MODE: ${{ inputs.fault_mode || 'none' }}
+  GATES: ${{ github.event_name == 'push' || inputs.security_gates }}
+  KB_BUCKET: ${{ vars.KB_BUCKET }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+
+  sast:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep (blocking on ERROR severity)
+        if: env.GATES == 'true'
+        run: |
+          pip install semgrep
+          semgrep scan --config p/python --config p/secrets --severity ERROR --error \
+                       --json --output semgrep.json app controller
+      - uses: actions/upload-artifact@v4
+        if: always() && env.GATES == 'true'
+        with: { name: semgrep-report, path: semgrep.json }
+
+  build:
+    needs: sast
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: meta
+        run: echo "image=${{ steps.ecr.outputs.registry }}/${ECR_REPO}:${GITHUB_SHA::12}-${FAULT_MODE}" >> "$GITHUB_OUTPUT"
+      - name: Build image
+        run: |
+          docker build --provenance=false \
+            --build-arg APP_VERSION=${GITHUB_SHA::12}-${FAULT_MODE} \
+            --build-arg FAULT_MODE=${FAULT_MODE} \
+            -t ${{ steps.meta.outputs.image }} .
+      - name: Trivy image scan (blocking on HIGH/CRITICAL)
+        if: env.GATES == 'true'
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.image }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - run: docker push ${{ steps.meta.outputs.image }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [lambda, ecs]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Deploy and register release with the controller
+        env:
+          IMAGE: ${{ needs.build.outputs.image }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          pip install boto3
+          python experiments/deploy.py --target "$TARGET" --image "$IMAGE" \
+                 --version "${GITHUB_SHA::12}-${FAULT_MODE}"

@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+.terraform/
+*.tfstate*
+experiments/config.json
+data/raw/
+data/out/
