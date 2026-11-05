@@ -6,3 +6,4 @@ experiments/config.json
 data/raw/
 data/out/
 data/pilot/
+data/pilot_round1_invalid_ecs/
