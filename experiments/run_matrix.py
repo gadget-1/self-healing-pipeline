@@ -19,13 +19,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHS = ["lambda", "ecs"]
 SCENARIOS = ["crash", "slow", "dependency", "control"]
 FIELDS = ["run_id", "order", "arch", "scenario", "rep", "t_start", "t_inject",
-          "t_detect", "t_rollback_done", "t_recovered", "rolled_back", "rules",
+          "t_deploy_done", "t_detect", "t_rollback_done", "t_recovered", "rolled_back", "rules",
           "api_call_s", "stabilised_s", "status"]
 
 
@@ -75,6 +76,8 @@ def one_run(run: dict, cfg: dict, out: Path) -> dict:
     kb, events = rundir / "knowledge.json", rundir / "events.jsonl"
     image_key = "healthy_b" if scenario == "control" else scenario
     fault_version = f"{image_key}-{run['run_id']}"
+    # The service reports the APP_VERSION baked into the image, which equals the image tag.
+    live_version = cfg["images"][image_key].rsplit(":", 1)[1]
     py = sys.executable
 
     # 1. Known-good baseline live and registered as the only healthy release.
@@ -90,10 +93,15 @@ def one_run(run: dict, cfg: dict, out: Path) -> dict:
     time.sleep(cfg["warmup_seconds"])
 
     # 3. Inject: deploy the faulty (or, for control runs, a second healthy) release.
-    sh(py, "experiments/deploy.py", "--target", arch, "--image", cfg["images"][image_key],
-       "--version", fault_version)
+    # Poll during the deployment: ECS serves the new tasks before its rollout completes.
+    # /health reports the version even when the faulty business route answers 5xx.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first_seen = pool.submit(wait_for_version, env_cfg["url"] + "/health", live_version)
+        sh(py, "experiments/deploy.py", "--target", arch, "--image", cfg["images"][image_key],
+           "--version", fault_version)
+        row["t_deploy_done"] = time.time()
+        row["t_inject"] = first_seen.result()
     sh("aws", "s3", "cp", f"s3://{cfg['kb_bucket']}/knowledge-{arch}.json", kb, "--quiet")
-    row["t_inject"] = wait_for_version(env_cfg["url"] + "/api/items", fault_version)
 
     controller = subprocess.Popen(
         [py, "-m", "controller", "--target", arch, "--url", env_cfg["url"] + "/api/items",
