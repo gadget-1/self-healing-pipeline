@@ -8,11 +8,16 @@ ECS:      rollback registers the previous task definition on the service and
 import time
 
 
+def _retrying():
+    from botocore.config import Config
+    return Config(retries={"max_attempts": 5, "mode": "standard"})
+
+
 class LambdaExecutor:
     def __init__(self, function_name: str, alias: str = "live", region: str = "eu-north-1"):
         import boto3
         self.fn, self.alias = function_name, alias
-        self.client = boto3.client("lambda", region_name=region)
+        self.client = boto3.client("lambda", region_name=region, config=_retrying())
 
     def rollback(self, artefact: str) -> dict:
         t0 = time.time()
@@ -27,7 +32,7 @@ class EcsExecutor:
         import boto3
         self.cluster, self.service = cluster, service
         self.poll_s, self.timeout_s = poll_s, timeout_s
-        self.client = boto3.client("ecs", region_name=region)
+        self.client = boto3.client("ecs", region_name=region, config=_retrying())
 
     def rollback(self, artefact: str) -> dict:
         t0 = time.time()

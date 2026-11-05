@@ -59,7 +59,11 @@ class ProbeAndLogMonitor:
         self.n = probes_per_window
         self.last_versions: list[str] = []
         import boto3  # imported lazily so the unit tests do not need AWS libraries
-        self.logs = boto3.client("logs", region_name=region)
+        from botocore.config import Config
+        from botocore.exceptions import BotoCoreError, ClientError
+        self.log_errors = (BotoCoreError, ClientError)
+        self.logs = boto3.client("logs", region_name=region,
+                                 config=Config(retries={"max_attempts": 5, "mode": "standard"}))
 
     def _count_error_logs(self, start: float, end: float) -> tuple[int, tuple]:
         count, signatures, token = 0, set(), None
@@ -92,7 +96,12 @@ class ProbeAndLogMonitor:
         end = time.time()
         self.last_versions = [r.version for r in results if r.version]
         errors = sum(1 for r in results if r.status >= 500)
-        lines, sigs = self._count_error_logs(start, end)
+        try:
+            lines, sigs = self._count_error_logs(start, end)
+        except self.log_errors:
+            # A transient CloudWatch or network failure must not end the run; the window is
+            # still judged on its probes and is marked so that it can be excluded in analysis.
+            lines, sigs = 0, ("logs_unavailable",)
         return Observation(ts=end, requests=len(results), errors_5xx=errors,
                            p95_latency_ms=p95([r.latency_ms for r in results]),
                            error_log_lines=lines, log_signatures=sigs)

@@ -35,7 +35,8 @@ class MapeKLoop:
         obs = self.monitor.observe()                                          # M
         self._emit("observation", error_rate=round(obs.error_rate, 4),
                    p95_ms=round(obs.p95_latency_ms, 1), err_logs=obs.error_log_lines,
-                   requests=obs.requests, release=current.version if current else None)
+                   requests=obs.requests, log_signatures=list(obs.log_signatures),
+                   release=current.version if current else None)
         in_grace = bool(current) and (
             obs.ts - current.deployed_at < self.kb.thresholds["grace_period_s"])
         symptoms = self.analyzer.analyze(obs, in_grace_period=in_grace)       # A
@@ -70,7 +71,12 @@ class MapeKLoop:
         healthy = 0
         for _ in range(max_windows):
             obs = self.monitor.observe()
-            healthy = healthy + 1 if not checker.analyze(obs) else 0
+            violations = checker.analyze(obs)
+            healthy = healthy + 1 if not violations else 0
+            self._emit("recovery_window", error_rate=round(obs.error_rate, 4),
+                       p95_ms=round(obs.p95_latency_ms, 1), err_logs=obs.error_log_lines,
+                       requests=obs.requests, log_signatures=list(obs.log_signatures),
+                       violations=[s.rule for s in violations])
             if healthy >= self.recovery_windows:
                 ts = self.clock()
                 self._emit("recovered")

@@ -4,7 +4,7 @@
   "rate": 20,
   "warmup_seconds": 60,
   "observe_seconds": 360,
-  "run_seconds": 480,
+  "run_seconds": 600,
   "cooldown_seconds": 60,
   "kb_bucket": "<terraform output kb_bucket>",
   "images": {

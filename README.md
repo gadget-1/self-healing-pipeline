@@ -28,7 +28,7 @@ push ──► test ──► SAST gate (Semgrep) ──► build ──► imag
 ## Reproducing the experiment
 
 ```bash
-pip install -r requirements-dev.txt && python -m pytest -q        # 20 tests
+pip install -r requirements-dev.txt && python -m pytest -q        # 22 tests
 
 cd infra/terraform
 terraform init

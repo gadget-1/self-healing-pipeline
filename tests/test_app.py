@@ -1,5 +1,7 @@
 """Behavioural tests for the service; also verify each fault mode behaves as specified."""
 import importlib
+import json
+import logging
 import os
 
 import pytest
@@ -40,3 +42,17 @@ def test_health_endpoint_stays_up_in_every_mode():
     # which is why the controller probes the business route instead.
     for mode in ("none", "crash", "slow", "dependency"):
         assert client(mode).get("/health").status_code == 200
+
+
+def test_error_events_are_plain_json_when_the_root_logger_is_restricted(capsys):
+    # Lambda configures the root logger at WARNING before importing the handler.
+    root = logging.getLogger()
+    level = root.level
+    root.setLevel(logging.WARNING)
+    logging.getLogger("sut").handlers.clear()  # rebinds to the stream captured for this test
+    try:
+        client("crash").get("/api/items")
+    finally:
+        root.setLevel(level)
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert any(r["level"] == "ERROR" and r["event"] == "unhandled_exception" for r in records)

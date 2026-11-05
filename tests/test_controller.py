@@ -129,7 +129,9 @@ def test_loop_detects_rolls_back_and_recovers(kb, tmp_path, fault):
     assert incident["rolled_back_to"] == "v1"
     assert incident["recovered_at"] - incident["detected_at"] == pytest.approx(20)
     events = [json.loads(l)["event"] for l in (tmp_path / "ev.jsonl").read_text().splitlines()]
-    assert events[-3:] == ["anomaly_detected", "rollback_executed", "recovered"]
+    assert [e for e in events if e != "recovery_window"][-3:] == [
+        "anomaly_detected", "rollback_executed", "recovered"]
+    assert events.count("recovery_window") == 2
 
 
 def test_healthy_candidate_is_promoted_and_never_rolled_back(kb, tmp_path):
@@ -147,3 +149,21 @@ def test_knowledge_persists_between_processes(kb):
     again = Knowledge(kb.path)
     assert [r.version for r in again.releases] == ["v1", "v2"]
     assert again.last_healthy().version == "v1"
+
+
+def test_cloudwatch_failure_does_not_stop_the_monitor(monkeypatch):
+    botocore = pytest.importorskip("botocore.exceptions")
+    pytest.importorskip("boto3")
+    from controller import monitor as m
+
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-north-1")
+    mon = m.ProbeAndLogMonitor("http://unused", "/group", window_s=0.01, probes_per_window=2)
+
+    def fail(**_):
+        raise botocore.EndpointConnectionError(endpoint_url="https://logs")
+    mon.logs.filter_log_events = fail
+    monkeypatch.setattr(m, "probe_once", lambda url: m.ProbeResult(True, 200, 10.0, "v1"))
+
+    observation = mon.observe()
+    assert observation.error_log_lines == 0
+    assert observation.log_signatures == ("logs_unavailable",)

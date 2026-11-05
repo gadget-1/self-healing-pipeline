@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import random
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -21,8 +22,15 @@ FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | crash | slow | dependency
 DEPENDENCY_URL = os.getenv("DEPENDENCY_URL", "")
 SLOW_DELAY_S = float(os.getenv("SLOW_DELAY_S", "1.5"))
 
+# Own stdout handler: Lambda pre-configures the root logger at WARNING with a prefixed format,
+# which would drop these lines or break the JSON filter the controller uses on CloudWatch Logs.
 logger = logging.getLogger("sut")
-logging.basicConfig(level=logging.INFO, format="%(message)s")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+if not logger.handlers:
+    _handler = logging.StreamHandler(sys.stdout)
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(_handler)
 
 app = FastAPI(title="catalogue-service", version=APP_VERSION)
 
