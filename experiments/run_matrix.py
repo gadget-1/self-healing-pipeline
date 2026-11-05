@@ -79,10 +79,11 @@ def one_run(run: dict, cfg: dict, out: Path) -> dict:
     # The service reports the APP_VERSION baked into the image, which equals the image tag.
     live_version = cfg["images"][image_key].rsplit(":", 1)[1]
     py = sys.executable
+    deploy_env = {**os.environ, "KB_BUCKET": cfg["kb_bucket"], **cfg["env"][arch]}
 
     # 1. Known-good baseline live and registered as the only healthy release.
     sh(py, "experiments/deploy.py", "--target", arch, "--image", cfg["images"]["baseline"],
-       "--version", f"baseline-{run['run_id']}", "--healthy")
+       "--version", f"baseline-{run['run_id']}", "--healthy", env=deploy_env)
     sh("aws", "s3", "cp", f"s3://{cfg['kb_bucket']}/knowledge-{arch}.json", kb, "--quiet")
     row = {**run, "t_start": time.time()}
 
@@ -98,7 +99,7 @@ def one_run(run: dict, cfg: dict, out: Path) -> dict:
     with ThreadPoolExecutor(max_workers=1) as pool:
         first_seen = pool.submit(wait_for_version, env_cfg["url"] + "/health", live_version)
         sh(py, "experiments/deploy.py", "--target", arch, "--image", cfg["images"][image_key],
-           "--version", fault_version)
+           "--version", fault_version, env=deploy_env)
         row["t_deploy_done"] = time.time()
         row["t_inject"] = first_seen.result()
     sh("aws", "s3", "cp", f"s3://{cfg['kb_bucket']}/knowledge-{arch}.json", kb, "--quiet")
