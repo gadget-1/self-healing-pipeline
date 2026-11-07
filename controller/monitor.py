@@ -52,7 +52,7 @@ def p95(values: list[float]) -> float:
 
 class ProbeAndLogMonitor:
     def __init__(self, url: str, log_group: str, window_s: float = 10.0,
-                 probes_per_window: int = 50, region: str = "eu-north-1"):
+                 probes_per_window: int = 30, region: str = "eu-north-1"):
         self.url = url
         self.log_group = log_group
         self.window_s = window_s

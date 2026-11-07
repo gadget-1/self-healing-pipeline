@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCHS = ["lambda", "ecs"]
 SCENARIOS = ["crash", "slow", "dependency", "control"]
 FIELDS = ["run_id", "order", "arch", "scenario", "rep", "t_start", "t_inject",
-          "t_deploy_done", "t_load_end", "t_detect", "t_rollback_done", "t_recovered", "rolled_back", "rules",
+          "rate", "t_deploy_done", "t_load_end", "t_detect", "t_rollback_done", "t_recovered", "rolled_back", "rules",
           "api_call_s", "stabilised_s", "status"]
 
 
@@ -82,18 +82,21 @@ def one_run(run: dict, cfg: dict, out: Path) -> dict:
     # The service reports the APP_VERSION baked into the image, which equals the image tag.
     live_version = cfg["images"][image_key].rsplit(":", 1)[1]
     py = sys.executable
+    # The account's Lambda concurrency limit (10) cannot absorb 20 req/s of ~1.2 s requests,
+    # so the slow scenario runs at a lower rate on both models (thesis Section 3.4.2).
+    rate = cfg.get("rate_by_scenario", {}).get(scenario, cfg["rate"])
     deploy_env = {**os.environ, "KB_BUCKET": cfg["kb_bucket"], **cfg["env"][arch]}
 
     # 1. Known-good baseline live and registered as the only healthy release.
     sh(py, "experiments/deploy.py", "--target", arch, "--image", cfg["images"]["baseline"],
        "--version", f"baseline-{run['run_id']}", "--healthy", env=deploy_env)
     sh("aws", "s3", "cp", f"s3://{cfg['kb_bucket']}/knowledge-{arch}.json", kb, "--quiet")
-    row = {**run, "t_start": time.time()}
+    row = {**run, "rate": rate, "t_start": time.time()}
     row["t_load_end"] = row["t_start"] + cfg["run_seconds"]
 
     # 2. Load generator and controller run in the background for the whole run.
     k6 = subprocess.Popen(["k6", "run", "--quiet", "-e", f"TARGET_URL={env_cfg['url']}/api/items",
-                           "-e", f"RATE={cfg['rate']}", "-e", f"DURATION={cfg['run_seconds']}s",
+                           "-e", f"RATE={rate}", "-e", f"DURATION={cfg['run_seconds']}s",
                            "--out", f"json={rundir / 'k6.json'}", "experiments/load.js"], cwd=ROOT)
     time.sleep(cfg["warmup_seconds"])
 

@@ -42,11 +42,14 @@ def main() -> None:
     p.add_argument("--config", default="experiments/config.json")
     p.add_argument("--duration", default="10m")
     p.add_argument("--region", default="eu-north-1")
+    p.add_argument("--archs", default="lambda,ecs")
+    p.add_argument("--loads", default=",".join(map(str, LOADS)))
+    p.add_argument("--out", default="data/latency", help="data/pilot/latency for pilots")
     a = p.parse_args()
     cfg = json.loads((ROOT / a.config).read_text())
-    for arch in ("lambda", "ecs"):
-        for rate in LOADS:
-            out = ROOT / "data" / "latency" / f"{arch}-{rate}"
+    for arch in a.archs.split(","):
+        for rate in map(int, a.loads.split(",")):
+            out = ROOT / a.out / f"{arch}-{rate}"
             out.mkdir(parents=True, exist_ok=True)
             url = cfg["targets"][arch]["url"] + "/api/items"
             start = time.time()

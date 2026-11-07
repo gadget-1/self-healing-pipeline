@@ -20,7 +20,7 @@ from mangum import Mangum
 APP_VERSION = os.getenv("APP_VERSION", "dev")
 FAULT_MODE = os.getenv("FAULT_MODE", "none")  # none | crash | slow | dependency
 DEPENDENCY_URL = os.getenv("DEPENDENCY_URL", "")
-SLOW_DELAY_S = float(os.getenv("SLOW_DELAY_S", "1.5"))
+SLOW_DELAY_S = float(os.getenv("SLOW_DELAY_S", "1.0"))
 
 # Own stdout handler: Lambda pre-configures the root logger at WARNING with a prefixed format,
 # which would drop these lines or break the JSON filter the controller uses on CloudWatch Logs.

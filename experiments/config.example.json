@@ -2,6 +2,7 @@
   "seed": 20261117,
   "repetitions": 10,
   "rate": 20,
+  "rate_by_scenario": {"slow": 4},
   "warmup_seconds": 60,
   "observe_seconds": 360,
   "run_seconds": 600,
