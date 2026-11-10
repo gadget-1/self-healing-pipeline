@@ -128,7 +128,8 @@ def latency(data: Path, out: Path) -> pd.DataFrame:
         row = {"arch": meta["arch"], "rate_rps": meta["rate"], "requests": len(v),
                "p50_ms": v.quantile(.5), "p95_ms": v.quantile(.95), "p99_ms": v.quantile(.99)}
         if meta["arch"] == "lambda" and meta.get("invocations"):
-            row["cold_start_share"] = meta["cold_starts"] / meta["invocations"]
+            # CloudWatch Logs Insights omits a count of zero, so a missing field means no cold starts.
+            row["cold_start_share"] = meta.get("cold_starts", 0) / meta["invocations"]
             row["billed_ms"] = meta["billed_ms_avg"]
             row["cost_per_million_usd"] = cost_model.lambda_cost_per_million(meta["billed_ms_avg"])
         elif meta["arch"] == "ecs":
