@@ -1,0 +1,3 @@
+gates,runs,median_s,iqr_s
+False,10,304.0,12.75
+True,10,339.5,34.5
